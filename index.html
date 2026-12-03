@@ -145,6 +145,7 @@ section.weekline { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px
 .wkdots { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
 .wkdots span { text-align: center; font-size: 11px; padding: 4px 0; border-radius: 8px; background: var(--bg); color: var(--muted); }
 .wkdots span.on { background: var(--move); color: var(--surface); font-weight: 600; }
+.wkdots span.cd { outline: 1.5px dashed var(--cardio); outline-offset: -1.5px; color: var(--cardio); }
 .wkdots span.now { outline: 1.5px solid var(--ink); outline-offset: -1.5px; }
 .body .dot { background: var(--rest); }
 .bodygrid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
@@ -388,6 +389,7 @@ button.tgt:disabled { cursor: default; color: inherit; opacity: 1; }
 .wakes { display: flex; flex-direction: column; gap: 6px; }
 .wakerow { display: grid; grid-template-columns: 1fr 80px auto 36px; gap: 6px; align-items: center; }
 .wakerow span { font-size: 13px; color: var(--muted); }
+.dlbtns { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
 .drinkbtn.edit { background: none; border: 1px dashed var(--line); }
 .sweat { display: flex; align-items: center; gap: 4px; margin-top: 6px; font-size: 12px; color: var(--muted); }
 .sweat span { margin-right: 2px; }
@@ -1079,17 +1081,16 @@ function bodyCard() {
 }
 function dayParts(k) {
   const d = day(k), parts = itemsParts(d.workouts.filter(w => w.cat !== "유산소").flatMap(wItems));
-  return { parts, cardio: d.workouts.some(w => w.cat === "유산소"), any: d.workouts.length > 0 };
+  return { parts, cardio: d.workouts.some(w => w.cat === "유산소"), any: d.workouts.length > 0, weight: d.workouts.some(w => w.cat !== "유산소") };
 }
-// weeks start on Monday
-function weekOf(k) { const d = parseKey(k); const s = shift(k, -((d.getDay() + 6) % 7)); return [...Array(7)].map((_, i) => shift(s, i)); }
-const WD_MON = ["월","화","수","목","금","토","일"];
+// weeks start on Sunday
+function weekOf(k) { const d = parseKey(k); const s = shift(k, -d.getDay()); return [...Array(7)].map((_, i) => shift(s, i)); }
 function renderHome() {
   const tk = todayKey(), wk = weekOf(tk), wd = wk.map(dayParts);
   const wkParts = [...new Set(wd.flatMap(x => x.parts))];
   const t = totals(tk);
   const first = new Date(calMonth.getFullYear(), calMonth.getMonth(), 1);
-  const start = shift(keyOf(first), -((first.getDay() + 6) % 7));
+  const start = shift(keyOf(first), -first.getDay());
   const rows = [];
   for (let r = 0; r < 6; r++) {
     const ks = [...Array(7)].map((_, i) => shift(start, r*7 + i));
@@ -1108,17 +1109,17 @@ function renderHome() {
     ${bkAge > 14 ? `<button class="bkwarn" data-act="backup"><b>${bkAge > 1000 ? "아직 백업한 적이 없어요" : `백업한 지 ${Math.floor(bkAge)}일 됐어요`}</b><span>브라우저 데이터를 지우면 기록이 사라져요 · 백업하기 ›</span></button>` : ""}
     ${glanceSection()}
     <section class="panel move weekline">
-      <div><span class="k">이번 주 운동</span><span class="big"><b>${wd.filter(x => x.any).length}</b>회</span></div>
+      <div><span class="k">이번 주 운동${infoBtn("웨이트한 날만 세요. 유산소만 한 날은 점선으로 표시돼요.")}</span><span class="big"><b>${wd.filter(x => x.weight).length}</b>회</span></div>
       <div class="wkparts">${wkParts.length ? partLinks(wkParts) : `<span class="hint">${wd.some(x => x.any) ? "이번 주는 유산소만 했어요" : "이번 주 아직 운동 기록이 없어요"}</span>`}</div>
-      <div class="wkdots">${wk.map((k, i) => `<span class="${wd[i].any ? "on" : ""} ${k === tk ? "now" : ""}">${WD_MON[i]}</span>`).join("")}</div>
+      <div class="wkdots">${wk.map((k, i) => `<span class="${wd[i].weight ? "on" : wd[i].cardio ? "cd" : ""} ${k === tk ? "now" : ""}">${WD[i]}</span>`).join("")}</div>
     </section>
     ${bodyCard()}
     <section class="panel">
-      <div class="panel-h"><h2>${calMonth.getFullYear()}년 ${calMonth.getMonth()+1}월${infoBtn("날짜를 누르면 그날 기록이 아래에 나와요.<br>칸 안 글씨는 그날 한 부위, 오른쪽 숫자는 그 주에 운동한 날 수, 주황 점은 몸 기록이 있는 날이에요.")}</h2>
+      <div class="panel-h"><h2>${calMonth.getFullYear()}년 ${calMonth.getMonth()+1}월${infoBtn("날짜를 누르면 그날 기록이 아래에 나와요.<br>칸 안 글씨는 그날 한 부위, 오른쪽 숫자는 그 주에 웨이트한 날 수(유산소 제외), 주황 점은 몸 기록이 있는 날이에요.")}</h2>
         <div class="btns"><button class="nav sm" data-act="calprev" aria-label="이전 달">‹</button><button class="nav sm" data-act="calnext" aria-label="다음 달">›</button></div></div>
       <div class="cal">
-        ${WD_MON.map(w => `<span class="ch">${w}</span>`).join("")}<span class="ch">주</span>
-        ${rows.map(ks => ks.map(cell).join("") + `<span class="wkc"><b>${ks.filter(k => dayParts(k).any).length}</b>회</span>`).join("")}
+        ${WD.map(w => `<span class="ch">${w}</span>`).join("")}<span class="ch">주</span>
+        ${rows.map(ks => ks.map(cell).join("") + `<span class="wkc"><b>${ks.filter(k => dayParts(k).weight).length}</b>회</span>`).join("")}
       </div>
     </section>
     ${dayDetail(cur)}
@@ -2094,8 +2095,11 @@ function deloadAssessment() {
   const isDeloadWeek = (a, b) => Object.keys(days).some(k => isDayKey(k) && k >= a && k <= b && day(k).workouts.some(w => w.deload));
   const ws = weekOf(tk)[0], weeks = [...Array(12)].map((_, i) => { const a = shift(ws, -7 * i), b = shift(a, 6); return { a, v: vol(a, b), dl: isDeloadWeek(a, b) }; });
   // consecutive loading weeks, counting the current week only once it has training
+  // "디로딩 했어요": the week containing that day counts as the rest week, so counting restarts after it
+  const reset = isDayKey(lib.deloadReset || "") && lib.deloadReset <= tk ? lib.deloadReset : "";
   let loadWeeks = 0;
   for (let i = weeks[0].v > 0 ? 0 : 1; i < weeks.length; i++) {
+    if (reset && weeks[i].a <= reset) break;
     const w = weeks[i], prev = weeks.slice(i + 1, i + 5).filter(x => x.v > 0), ref = prev.length ? prev.reduce((a, x) => a + x.v, 0) / prev.length : w.v;
     if (w.v > 0 && !w.dl && w.v >= ref * 0.6) loadWeeks++; else break;
   }
@@ -2128,9 +2132,10 @@ function deloadAssessment() {
   if (binges) f.push([1, `과음 ${binges}회`]);
   const score = f.reduce((a, x) => a + x[0], 0);
   const level = score >= 6 ? "now" : score >= 4 ? "soon" : "ok";
-  const base = lastDeload ? lastDeload.a : weeks[Math.min(weeks.length - 1, loadWeeks)].a;
+  const resetWk = reset ? weekOf(reset)[0] : "";
+  const base = [lastDeload ? lastDeload.a : weeks[Math.min(weeks.length - 1, loadWeeks)].a, resetWk].sort().pop();
   const next = shift(base, 7 * (cycle[0] + 1));
-  return { score, level, factors: f, loadWeeks, cycle, acwr, next: next > tk ? next : tk, trained: weeks.some(w => w.v > 0) };
+  return { score, level, factors: f, loadWeeks, cycle, acwr, reset, next: next > tk ? next : tk, trained: weeks.some(w => w.v > 0) };
 }
 function fatigueGauge(score) {
   const max = 10, v = Math.min(max, score), R = 52, cx = 70, cy = 66;
@@ -2150,7 +2155,9 @@ function deloadCard() {
     <div class="fatigue"><div class="gwrap">${fatigueGauge(d.score)}<span class="gscore t-${head[1]}">${d.score > 10 ? "10+" : d.score}<small>/10</small></span></div>
       <div class="fhead"><b class="t-${head[1]}">${head[0]}</b><span class="hint">${d.level === "ok" ? `다음 디로딩 예상 ${md(d.next)}쯤` : `쉬는 주 없이 ${d.loadWeeks}주째`}</span></div></div>
     ${d.factors.length ? `<div class="ffactors">${d.factors.map(([p, l]) => `<span class="chip ${p >= 2 ? "ss" : ""}">${esc(l)} +${p}</span>`).join("")}</div>` : ""}
-    ${d.level !== "ok" ? `<button class="add solid" data-act="startw">디로딩으로 운동 시작</button>` : ""}
+    <div class="btns dlbtns">${d.level !== "ok" ? `<button class="add solid" data-act="startw">디로딩으로 운동 시작</button>` : ""}
+      ${d.reset ? `<span class="hint">${md(d.reset)} 디로딩 기록 · 새 주기</span><button class="textbtn" data-act="deloadundo">취소</button>`
+        : `<button class="add" data-act="deloadreset">디로딩 했어요 · 주기 초기화</button>`}</div>
   </section>`;
 }
 
@@ -2275,7 +2282,6 @@ function renderFood() {
     ${cur === todayKey() ? `<section class="panel food">${fastingRing()}</section>` : ""}
     ${nutritionCard(t)}
     <section class="panel food"><div class="panel-h"><h2><i class="dot water"></i>물</h2>${infoBtn(waterInfo(cur), "물 목표 계산")}</div>${waterCard(cur)}</section>
-    ${(() => { const body = (plan.missing ? "" : foodAdvice(plan)) + fastingAdvice(); return body ? `<section class="panel food"><div class="panel-h"><h2><i class="dot"></i>최근 7일 식단 분석</h2></div>${body}</section>` : ""; })()}
     ${plan.missing ? `<section class="panel food">
       <div class="panel-h"><h2><i class="dot"></i>${cur === todayKey() ? "오늘 " : ""}섭취</h2></div>
       <div class="kcalrow"><span class="num big">${t.food.toLocaleString()}</span><span class="hint">/ ${FG.toLocaleString()} kcal</span></div>
@@ -2285,6 +2291,7 @@ function renderFood() {
     </section>` : ""}
     <section class="panel food"><div class="panel-h"><h2><i class="dot"></i>먹은 것</h2><button class="add solid" data-act="meal">+ 식단 추가</button></div>
       ${m ? `<ul class="items">${m}</ul>` : `<p class="empty">아직 식사 기록이 없어요.</p>`}</section>
+    ${(() => { const body = (plan.missing ? "" : foodAdvice(plan)) + fastingAdvice(); return body ? `<section class="panel food"><div class="panel-h"><h2><i class="dot"></i>최근 7일 식단 분석</h2></div>${body}</section>` : ""; })()}
     ${chart("food", "섭취 칼로리", "kcal", ts.map(x => x.food), FG, v => Math.round(v).toLocaleString())}
     ${chart("food", "탄수화물", "g", ts.map(x => x.carb), plan.carb || 0, v => Math.round(v), "var(--cardio)")}
     ${chart("food", "단백질", "g", ts.map(x => x.protein), plan.protein || 0, v => Math.round(v), "var(--move)")}
@@ -3119,7 +3126,8 @@ function openBackup() {
       const dtIn = Array.isArray(inc.lib.drinkTypes) ? inc.lib.drinkTypes.filter(x => x && str(x.name) && x.name.length <= 20 && !x.name.includes("|") && n0(x.abv) >= 0.5 && n0(x.abv) <= 70)
         .map(x => ({ name: x.name, abv: n0(x.abv), carb: Math.min(50, n0(x.carb)), units: (Array.isArray(x.units) ? x.units : []).filter(u => Array.isArray(u) && str(u[0]) && n0(u[1]) >= 1 && n0(u[1]) <= 5000).slice(0, 5).map(u => [u[0].slice(0, 10), n0(u[1])]) })).filter(x => x.units.length) : null;
       const dtypes = dtIn ? [...drinkTypes(), ...dtIn.filter(x => !drinkTypes().some(y => y.name === x.name))].slice(0, 40) : lib.drinkTypes;
-      lib = { ...lib, exercises: ex, routines: rt, mealPresets: mp, cardioTypes: ctypes, ...(dtypes ? { drinkTypes: dtypes } : {}), supps: sp.filter(x => x.times.length), ...(prof ? { profile: prof } : {}) };
+      const dlr = [lib.deloadReset, inc.lib.deloadReset].filter(x => typeof x === "string" && isDayKey(x)).sort().pop();
+      lib = { ...lib, exercises: ex, routines: rt, mealPresets: mp, cardioTypes: ctypes, ...(dlr ? { deloadReset: dlr } : {}), ...(dtypes ? { drinkTypes: dtypes } : {}), supps: sp.filter(x => x.times.length), ...(prof ? { profile: prof } : {}) };
     }
     migrateParts();
     saveLocal();
@@ -3233,6 +3241,9 @@ document.addEventListener("click", e => {
     else if (a === "cardio") openCardio(); else if (a === "meal") openMeal(); else if (a === "nap") openNap(); else if (a === "sleep") openSleep(t.closest(".glance") ? todayKey() : cur);
     else if (a === "water") { const w = t.closest("[data-waterday]"); addWater(50, w ? w.dataset.waterday : cur); }
     else if (a === "drinktypes") openDrinkTypes();
+    else if (a === "deloadreset" || a === "deloadundo") { const prev = lib.deloadReset;
+      lib = { ...lib, deloadReset: a === "deloadreset" ? todayKey() : undefined }; saveLib(); render();
+      toast(a === "deloadreset" ? "이번 주를 디로딩으로 기록했어요 · 다음 주부터 새 주기" : "디로딩 기록을 취소했어요", () => { lib = { ...lib, deloadReset: prev }; saveLib(); render(); }); }
     else if (a === "watercustom") { if (t.closest(".glance")) cur = todayKey(); openWaterCustom(); }
     else if (a === "body") { cur = todayKey(); openBody(); } else if (a === "bodyview") openBodyView(); else if (a === "profile") openProfile(); else if (a === "addsupp") openSupp(null); else if (a === "presets") openPresets(); else if (a === "drinkcustom") openDrink(); else if (a === "backup") openBackup(); else if (a === "newrt") openRoutineEditor(null); else if (a === "newex") openExercise(null);
     else if (a === "today") { cur = todayKey(); render(); }
