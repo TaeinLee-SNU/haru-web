@@ -392,7 +392,13 @@ button.tgt:disabled { cursor: default; color: inherit; opacity: 1; }
 .dlbtns { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
 .drinkbtn.edit { background: none; border: 1px dashed var(--line); }
 .sweat { display: flex; align-items: center; gap: 4px; margin-top: 6px; font-size: 12px; color: var(--muted); }
-.sweat span { margin-right: 2px; }
+.sweat { flex-wrap: wrap; }
+.sweat span { margin-right: 2px; white-space: nowrap; }
+.sweat button { white-space: nowrap; }
+.watercard.compact .sweat span { flex-basis: 100%; }
+.watercard.compact .sweat { justify-content: center; gap: 3px; flex-wrap: wrap; }
+.watercard.compact .sweat span { text-align: center; }
+.watercard.compact .sweat button { padding: 3px 6px; font-size: 11px; min-height: 26px; }
 .sweat button { border: 0; background: var(--fill); color: var(--muted); font-size: 12px; font-weight: 600; border-radius: 8px; padding: 4px 9px; min-height: 28px; }
 .sweat button[aria-pressed="true"] { background: var(--water); color: #fff; }
 .presets { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -778,14 +784,14 @@ ul.items > li { padding-block: 12px; border-top-color: var(--line); }
 (() => {
 const GOALS = { move: 60, food: 2200, sleep: 7.5 };
 const WD = ["일","월","화","수","목","금","토"];
-const PARTS = ["가슴","등","어깨","하체","이두","삼두","복근","전신","기타"];
+const PARTS = ["가슴","등","어깨","하체","이두","삼두","전완","복근","전신","기타"];
 const CARDIO = ["걷기","달리기","자전거","천국의 계단","로잉","수영","줄넘기"];
 const DEFAULT_LIB = [
   ["벤치프레스","가슴"],["인클라인 덤벨프레스","가슴"],["체스트 플라이","가슴"],["딥스","가슴"],
   ["데드리프트","등"],["랫풀다운","등"],["바벨로우","등"],["시티드 케이블 로우","등"],["풀업","등"],
   ["오버헤드프레스","어깨"],["사이드 레터럴 레이즈","어깨"],["리어 델트 플라이","어깨"],
   ["스쿼트","하체"],["레그프레스","하체"],["루마니안 데드리프트","하체"],["레그컬","하체"],["레그 익스텐션","하체"],
-  ["바벨컬","이두"],["덤벨컬","이두"],["해머컬","이두"],["케이블 푸시다운","삼두"],["오버헤드 트라이셉스 익스텐션","삼두"],["라잉 트라이셉스 익스텐션","삼두"],["크런치","복근"],["행잉 레그레이즈","복근"],["플랭크","복근"],
+  ["바벨컬","이두"],["덤벨컬","이두"],["해머컬","이두"],["케이블 푸시다운","삼두"],["오버헤드 트라이셉스 익스텐션","삼두"],["라잉 트라이셉스 익스텐션","삼두"],["리스트 컬","전완"],["리버스 리스트 컬","전완"],["리버스 컬","전완"],["크런치","복근"],["행잉 레그레이즈","복근"],["플랭크","복근"],
 ].map(([name, part]) => ({ name, part }));
 const LSKEY = "daylog.v1";
 
@@ -833,6 +839,8 @@ function migrateParts() {
     DEFAULT_LIB.forEach(e => { if (!lib.exercises.some(x => x.name === e.name) && (e.part === "이두" || e.part === "삼두")) lib.exercises.push({ ...e }); });
     lib.armsSplit = true;
   }
+  // 전완 was added later: give existing libraries its default exercises once
+  if (!lib.forearms) { DEFAULT_LIB.forEach(e => { if (e.part === "전완" && !lib.exercises.some(x => x.name === e.name)) lib.exercises.push({ ...e }); }); lib.forearms = true; }
   const fix = (items) => (items || []).forEach(it => { if (it.part === "팔") it.part = armPart(it.name); });
   lib.routines.forEach(r => fix(r.items));
   Object.values(days).forEach(d => (d.workouts || []).forEach(w => fix(w.items)));
@@ -1476,7 +1484,8 @@ function trainingAnalysis() {
   const alc = Math.max(dayAlcohol(tk).g, dayAlcohol(shift(tk, -1)).g), bw = bodyWeight();
   if (alc >= bingeG() || (bw && alc / bw >= 1)) out.push(verdict("bad", "술 마신 뒤라 오늘은 가볍게", `최근 24시간 알코올 ${Math.round(alc)}g. 탈수와 근력 저하로 부상 위험이 커요. 쉬거나 가벼운 유산소만 하세요`));
   if (n7 >= 6 || streak >= 4) out.push(verdict("bad", "오늘은 쉬는 걸 추천해요", `최근 7일 중 ${n7}일, ${streak}일 연속 웨이트를 했어요. 주 1~2일은 완전히 쉬어야 회복돼요`));
-  // per-muscle recovery and weekly sets
+  // per-muscle recovery and weekly sets (forearms also work in every pull and carry, so ~6 direct sets is enough)
+  const lowSets = (p) => p === "전완" ? 6 : 10;
   const rows = PARTS.filter(p => p !== "기타").map(p => {
     const h = partHistory(p), last = h[h.length - 1];
     const since = last ? Math.round((parseKey(tk) - parseKey(last.k)) / 864e5) : null;
@@ -1484,12 +1493,12 @@ function trainingAnalysis() {
     return { p, since, sets };
   }).filter(r => r.since != null && r.since <= 28);
   if (rows.length) out.push(`<div class="subh">부위별 최근 7일 세트 ${infoBtn("근육마다 주 10~20세트가 근성장에 효과적이라고 알려져 있어요.<br>" + recoveryInfo())}</div><div class="setgrid">${rows.map(r => {
-    const st = r.sets === 0 ? "none" : r.sets < 10 ? "low" : r.sets <= 20 ? "ok" : "high";
+    const st = r.sets === 0 ? "none" : r.sets < lowSets(r.p) ? "low" : r.sets <= 20 ? "ok" : "high";
     const rv = recovery(r.p);
     const rec = rv && !rv.done ? [`회복 ${Math.round(rv.pct * 100)}%`, "rec"] : r.since > 7 ? [`${r.since}일 쉼`, "long"] : ["운동 가능", "ok"];
     return `<button class="sg ${st}" data-part="${r.p}"><span class="pn">${r.p}</span><b>${r.sets}<small>세트/주</small></b><span class="rc ${rec[1]}">${rec[0]}</span></button>`;
   }).join("")}</div>`);
-  const low = rows.filter(r => r.sets > 0 && r.sets < 10).map(r => r.p), high = rows.filter(r => r.sets > 20).map(r => r.p);
+  const low = rows.filter(r => r.sets > 0 && r.sets < lowSets(r.p)).map(r => r.p), high = rows.filter(r => r.sets > 20).map(r => r.p);
   if (low.length) out.push(verdict("info", `${low.join(", ")}: 최근 7일 세트가 적어요`, "근성장이 목표라면 주 10세트 이상으로 늘려 보세요"));
   if (high.length) out.push(verdict("warn", `${high.join(", ")}: 최근 7일 세트가 많아요`, "주 20세트가 넘으면 회복이 따라오지 못할 수 있어요"));
   // deload timing lives in deloadCard(); here only a one-line pointer when it matters
@@ -1700,7 +1709,7 @@ function foodRings(k) {
 /* ---------- muscle recovery ----------
    Typical time before training the same muscle hard again (commonly cited 48–72 h; larger muscles and
    heavier sessions need longer). Scaled by that session's sets: ×0.8 for a light session up to ×1.3 for a heavy one. */
-const RECOVERY_H = { 하체: 72, 등: 72, 전신: 72, 가슴: 60, 어깨: 48, 이두: 48, 삼두: 48, 복근: 36, 기타: 48 };
+const RECOVERY_H = { 하체: 72, 등: 72, 전신: 72, 가슴: 60, 어깨: 48, 이두: 48, 삼두: 48, 전완: 36, 복근: 36, 기타: 48 };
 function recovery(part) {
   const h = partHistory(part), last = h[h.length - 1];
   if (!last) return null;
@@ -1737,6 +1746,7 @@ const SIL_SVG = `<circle cx="60" cy="17" r="10.5"/><path d="M55 26 L55 38 L65 38
 const MUSCLES_FRONT = [
   ["어깨", sym("M39 44 C32 45 27 50 26 58 C28 63 32 64 35 62 C37 56 41 50 45 46 C43 45 41 44 39 44 Z")],
   ["가슴", sym("M59 47 C52 45 45 46 41 51 C39 57 41 63 46 66 C51 68 56 66 59 62 Z")],
+  ["전완", sym("M27 92 C25 100 23.5 108 22.5 116 C23.5 118.5 25.5 118.5 26.5 116 C28 108 30 100 32 93 C30.5 91 28.5 91 27 92 Z")],
   ["이두", sym("M28 65 C26 72 26 80 28 86 C30 88 33 87 34 84 C35 77 35 70 34 64 C32 62 30 62 28 65 Z")],
   ["복근", ["M51.5 69 h7 a1.5 1.5 0 0 1 1.5 1.5 v6 a1.5 1.5 0 0 1 -1.5 1.5 h-7 a1.5 1.5 0 0 1 -1.5 -1.5 v-6 a1.5 1.5 0 0 1 1.5 -1.5 Z",
           "M51.5 80 h7 a1.5 1.5 0 0 1 1.5 1.5 v7 a1.5 1.5 0 0 1 -1.5 1.5 h-7 a1.5 1.5 0 0 1 -1.5 -1.5 v-7 a1.5 1.5 0 0 1 1.5 -1.5 Z",
@@ -1751,6 +1761,7 @@ const MUSCLES_BACK = [
         sym("M40 54 C39 66 41 80 46 92 C50 96 55 96 59 92 L59 70 C54 64 47 58 40 54 Z") +
         sym("M55 94 L59.5 94 L59.5 112 L55 112 C54 106 54 100 55 94 Z")],
   ["어깨", sym("M39 44 C32 45 27 50 26 58 C28 63 32 64 35 62 C37 56 40 51 43 47 C42 45 41 44 39 44 Z")],
+  ["전완", sym("M27 92 C25 100 23.5 108 22.5 116 C23.5 118.5 25.5 118.5 26.5 116 C28 108 30 100 32 93 C30.5 91 28.5 91 27 92 Z")],
   ["삼두", sym("M27 63 C25 71 25 80 27 88 C29 90 32 89 33 86 C34 78 34 70 33 63 C31 61 29 61 27 63 Z")],
   ["하체", sym("M42 114 C40 120 41 128 46 132 C51 135 56 133 59.5 129 L59.5 114 C54 111 47 111 42 114 Z") +
           sym("M42 137 C40 147 41 157 44 165 C47 169 51 169 54 165 C56 155 57 145 56 137 C52 134 46 134 42 137 Z") +
