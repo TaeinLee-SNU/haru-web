@@ -2797,7 +2797,14 @@ function openCardio(k = cur, id = null) {
 
 /* frequent meals: one tap adds them; the user registers and deletes them */
 const presets = () => lib.mealPresets || [];
-const mealOfNow = () => { const h = new Date().getHours(); return h < 10 ? "아침" : h < 15 ? "점심" : h < 21 ? "저녁" : "간식"; };
+// meal by clock time: 아침 06:00–11:00, 점심 12:00–15:00, 저녁 18:00–22:00, any other time 간식
+const MEAL_HOURS = [["아침", 6, 11], ["점심", 12, 15], ["저녁", 18, 22]];
+function mealOfTime(hm) {
+  const [h, m] = String(hm || "").split(":").map(Number); if (!(h >= 0 && h < 24)) return "간식";
+  const t = h * 60 + (m || 0), hit = MEAL_HOURS.find(([, a, b]) => t >= a * 60 && t <= b * 60);
+  return hit ? hit[0] : "간식";
+}
+const mealOfNow = () => mealOfTime(nowHM());
 const presetLabel = (x) => `${x.photo && photoSrc(x.photo) ? `<img src="${esc(photoSrc(x.photo))}" alt="">` : ""}${esc(x.menu)}${x.kcal ? ` <small>${n0(x.kcal)}</small>` : ""}`;
 // a photo may be shared by a frequent meal and the meals added from it: only delete files nothing points to
 function photoInUse(id) {
@@ -2853,7 +2860,7 @@ function openPresets() {
 }
 function openMeal(k = cur, id = null) {
   const ex = id ? day(k).meals.find(m => m.id === id) : null;
-  const h = new Date().getHours(), def = ex ? ex.meal : h < 10 ? "아침" : h < 15 ? "점심" : h < 21 ? "저녁" : "간식";
+  const def = ex ? ex.meal : mealOfNow();
   const v = (f) => ex && ex[f] ? esc(ex[f]) : "";
   sheetState = { meal: def };
   const aiOK = !!(sample && aiImages);
@@ -2879,6 +2886,8 @@ function openMeal(k = cur, id = null) {
   if ($("f-presets")) $("f-presets").onclick = () => { closeSheet(); openPresets(); };
   $("f").querySelectorAll("[data-preset]").forEach(b => b.onclick = () => { const meal = sheetState.meal, at = $("f-at").value; closeSheet(); addPreset(b.dataset.preset, meal, at); });
   $("f").querySelector("[data-seg=meal]").addEventListener("click", e => { const b = e.target.closest("[data-v]"); if (b && !ex && k !== todayKey()) $("f-at").value = MEAL_DEFAULT_AT[b.dataset.v]; });
+  $("f-at").addEventListener("change", () => { if (ex || !$("f-at").value) return; const ml = mealOfTime($("f-at").value); sheetState.meal = ml;
+    $("f").querySelectorAll("[data-seg=meal] [data-v]").forEach(x => x.setAttribute("aria-pressed", x.dataset.v === ml)); });
   const calc = () => {
     const est = Math.round(n0($("f-carb").value)*4 + n0($("f-protein").value)*4 + n0($("f-fat").value)*9);
     $("f-calc").textContent = est ? `탄단지로 계산하면 ${est} kcal` + ($("f-kcal").value ? "" : " · 칼로리 칸이 비어 있으면 이 값으로 저장해요") : "칼로리를 비우면 탄·단 1g당 4kcal, 지 1g당 9kcal로 계산해요.";
